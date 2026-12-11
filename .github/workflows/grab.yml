@@ -1,0 +1,37 @@
+name: grab
+on:
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+concurrency:
+  group: grab
+  cancel-in-progress: false
+jobs:
+  grab:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    permissions:
+      actions: write
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -q oci
+      - name: grab loop
+        env:
+          OCI_USER: ${{ secrets.OCI_USER }}
+          OCI_FINGERPRINT: ${{ secrets.OCI_FINGERPRINT }}
+          OCI_TENANCY: ${{ secrets.OCI_TENANCY }}
+          OCI_REGION: ${{ secrets.OCI_REGION }}
+          OCI_KEY: ${{ secrets.OCI_KEY }}
+          VM_SSH_PUB: ${{ secrets.VM_SSH_PUB }}
+        run: python grab.py
+      - name: on success, stop schedule and open issue
+        if: hashFiles('GRABBED') != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh issue create --title "A1 grabbed" --body "Oracle A1 instance created. Schedule disabled." || true
+          gh workflow disable grab.yml
